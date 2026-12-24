@@ -1,4 +1,5 @@
-// Buttons: hold UP/DOWN to aim, START for power and again to shoot, BACK to cancel or quit.
+// Buttons: hold UP/DOWN to aim, START for power and again to shoot, BACK to cancel or quit
+// (the round is saved), hold UP to start a new round.
 // Touch: drag backwards like a slingshot and let go. Tap to move on after a hole.
 import Toybox.Lang;
 import Toybox.Math;
@@ -43,6 +44,14 @@ class MinigolfDelegate extends WatchUi.InputDelegate {
             _game.press();
             return true;
         }
+        // Holding UP opens the menu key: offer to start over.
+        if (key == WatchUi.KEY_MENU) {
+            MinigolfView.turning = 0;
+            _game.cancelPower();
+            WatchUi.pushView(new WatchUi.Confirmation("New round?"),
+                new NewRoundDelegate(_game), WatchUi.SLIDE_IMMEDIATE);
+            return true;
+        }
         if (key == WatchUi.KEY_ESC) {
             if (_game.state == Game.POWER) {
                 _game.cancelPower();
@@ -50,8 +59,8 @@ class MinigolfDelegate extends WatchUi.InputDelegate {
             }
             return false;   // leave the app
         }
-        // UP and DOWN are handled above; also swallow the long-press menu key.
-        return key == WatchUi.KEY_UP || key == WatchUi.KEY_DOWN || key == WatchUi.KEY_MENU;
+        // UP and DOWN are handled above.
+        return key == WatchUi.KEY_UP || key == WatchUi.KEY_DOWN;
     }
 
     function onTap(event) {
@@ -94,6 +103,22 @@ class MinigolfDelegate extends WatchUi.InputDelegate {
             if (length >= MIN_DRAG) {
                 _game.shoot();
             }
+        }
+        return true;
+    }
+}
+
+class NewRoundDelegate extends WatchUi.ConfirmationDelegate {
+    private var _game;
+
+    function initialize(game) {
+        ConfirmationDelegate.initialize();
+        _game = game;
+    }
+
+    function onResponse(response) {
+        if (response == WatchUi.CONFIRM_YES) {
+            _game.restart();
         }
         return true;
     }

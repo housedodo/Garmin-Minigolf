@@ -39,12 +39,31 @@ class Game {
 
     function initialize() {
         best = Application.Storage.getValue("best9");
-        restart();
+        var saved = Application.Storage.getValue("round");
+        if (saved == null) {
+            restart();
+        } else {
+            resume(saved);
+        }
     }
 
     function restart() {
         scores = [];
         loadHole(0);
+    }
+
+    // The round in progress: [hole, scores, shots on this hole, ball x, ball y].
+    private function resume(saved) {
+        scores = saved[1];
+        loadHole(saved[0]);
+        strokes = saved[2];
+        x = saved[3];
+        y = saved[4];
+        rest();
+    }
+
+    private function save(index, shots, ballX, ballY) {
+        Application.Storage.setValue("round", [index, scores, shots, ballX, ballY]);
     }
 
     function loadHole(index) {
@@ -71,6 +90,7 @@ class Game {
             aim = hole[:aim];
         }
         state = AIM;
+        save(holeIndex, strokes, x, y);
     }
 
     function turnAim(direction) {
@@ -102,6 +122,8 @@ class Game {
         _shotY = y;
         strokes += 1;
         state = ROLLING;
+        // Quitting while the ball rolls still counts the shot.
+        save(holeIndex, strokes, _shotX, _shotY);
     }
 
     function cancelPower() {
@@ -115,11 +137,6 @@ class Game {
         if (holeIndex + 1 < Courses.COUNT) {
             loadHole(holeIndex + 1);
             return;
-        }
-        var total = totalScore();
-        if (best == null || total < best) {
-            best = total;
-            Application.Storage.setValue("best9", best);
         }
         state = SCORECARD;
     }
@@ -136,6 +153,19 @@ class Game {
         scores.add(strokes);
         state = HOLED;
         cheerTicks = strokes <= hole[:par] ? 40 : 0;
+
+        if (holeIndex + 1 < Courses.COUNT) {
+            var tee = Courses.get(holeIndex + 1)[:tee];
+            save(holeIndex + 1, 0, tee[0].toFloat(), tee[1].toFloat());
+            return;
+        }
+        // The round is over: keep the best score and forget the saved round.
+        var total = totalScore();
+        if (best == null || total < best) {
+            best = total;
+            Application.Storage.setValue("best9", best);
+        }
+        Application.Storage.deleteValue("round");
     }
 
     function tick() {

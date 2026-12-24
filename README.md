@@ -10,7 +10,10 @@ Nine holes, par 27, with blocks, doglegs, sand, water and windmills.
 | Shoot | START to begin the power meter, START again to hit | let go |
 | Cancel a shot | BACK | drag back to where you started |
 | Next hole | START | tap |
+| New round | hold UP, then confirm | |
 | Quit | BACK | |
+
+Your round is saved as you play, so you can quit and carry on later.
 
 ## Build and run
 1. Install the Connect IQ SDK with Garmin's SDK Manager and download the Forerunner 965 device.
