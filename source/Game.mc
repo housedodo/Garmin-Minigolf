@@ -59,7 +59,11 @@ class Game {
         strokes = saved[2];
         x = saved[3];
         y = saved[4];
-        rest();
+        if (strokes >= MAX_STROKES) {
+            finishHole();   // quit while the last allowed shot was rolling
+        } else {
+            rest();
+        }
     }
 
     private function save(index, shots, ballX, ballY) {
