@@ -38,7 +38,7 @@ class Game {
     private var _shotY;
 
     function initialize() {
-        best = Application.Storage.getValue("best");
+        best = Application.Storage.getValue("best9");
         restart();
     }
 
@@ -66,6 +66,10 @@ class Game {
         power = 0.0;
         _powerDir = 1;
         aim = Math.atan2(hole[:cup][1] - y, hole[:cup][0] - x);
+        // Some holes set their own direction for the first shot.
+        if (strokes == 0 && hole.hasKey(:aim)) {
+            aim = hole[:aim];
+        }
         state = AIM;
     }
 
@@ -115,7 +119,7 @@ class Game {
         var total = totalScore();
         if (best == null || total < best) {
             best = total;
-            Application.Storage.setValue("best", best);
+            Application.Storage.setValue("best9", best);
         }
         state = SCORECARD;
     }

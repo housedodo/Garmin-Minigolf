@@ -388,14 +388,21 @@ class MinigolfView extends WatchUi.View {
 
     private function drawScorecard(dc) {
         var mid = dc.getWidth() / 2;
+        var par = 0;
+        for (var i = 0; i < Courses.COUNT; i++) {
+            par += Courses.get(i)[:par];
+        }
+        fill(dc, 0xFFC81E);
+        dc.drawText(mid, 60, Graphics.FONT_SMALL, "Scorecard", CENTER);
+        // Holes 1-5 on the left, 6-9 on the right.
         fill(dc, Graphics.COLOR_WHITE);
-        dc.drawText(mid, 80, Graphics.FONT_SMALL, "Scorecard", CENTER);
         for (var i = 0; i < _game.scores.size(); i++) {
-            dc.drawText(mid, 140 + i * 45, Graphics.FONT_XTINY,
+            dc.drawText(mid + (i < 5 ? -75 : 75), 112 + (i % 5) * 36, Graphics.FONT_XTINY,
                 "Hole " + (i + 1) + ":  " + _game.scores[i], CENTER);
         }
-        dc.drawText(mid, 295, Graphics.FONT_SMALL, "Total " + _game.totalScore(), CENTER);
-        dc.drawText(mid, 345, Graphics.FONT_XTINY, "Best " + _game.best, CENTER);
-        dc.drawText(mid, 395, Graphics.FONT_XTINY, "START: again", CENTER);
+        dc.drawText(mid, 312, Graphics.FONT_SMALL,
+            "Total " + _game.totalScore() + "  (par " + par + ")", CENTER);
+        dc.drawText(mid, 358, Graphics.FONT_XTINY, "Best " + _game.best, CENTER);
+        dc.drawText(mid, 400, Graphics.FONT_XTINY, "START: again", CENTER);
     }
 }

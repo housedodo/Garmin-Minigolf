@@ -1,7 +1,7 @@
 # Garmin Minigolf
 
 A top-down minigolf game for the Garmin Forerunner 965, written in Monkey C (Connect IQ).
-Three holes: a block, a dogleg with sand, and water with a windmill.
+Nine holes, par 27, with blocks, doglegs, sand, water and windmills.
 
 ## Controls
 | Action | Buttons | Touch |
