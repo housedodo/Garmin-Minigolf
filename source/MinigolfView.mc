@@ -6,18 +6,22 @@ import Toybox.WatchUi;
 
 class MinigolfView extends WatchUi.View {
     private const CENTER = Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER;
-    private const GRASS = 0x23913F;
-    private const GRASS_DARK = 0x1E823A;
-    private const SHADOW = 0x125A28;
-    private const WOOD_DARK = 0x7A4A1E;
-    private const WOOD = 0xD29B55;
-    private const STRIPE = 26;
+    private const GRASS = 0x2F8A45;
+    private const GRASS_DARK = 0x2A813F;
+    private const SHADOW = 0x17572A;
+    private const ROUGH = 0x10260F;
+    private const STONE = 0xA8A49A;
+    private const STONE_DARK = 0x6D6A63;
+    private const WOOD_DARK = 0x5C3A1C;
+    private const WOOD = 0xA9743D;
+    private const STRIPE = 22;
 
     private var _game;
     private var _timer;
     private var _frame = 0;
-    private var _stripes = [];
-    private var _stripesFor = -1;
+    // The parts of a hole that never move, painted once into a bitmap.
+    private var _background = null;
+    private var _paintedHole = -1;
 
     // Set by the delegate while UP or DOWN is held.
     static var turning = 0;
@@ -61,8 +65,8 @@ class MinigolfView extends WatchUi.View {
             drawScorecard(dc);
             return;
         }
-        drawDecor(dc);
-        drawCourse(dc);
+        drawScene(dc);
+        drawMoving(dc);
         drawSplash(dc);
         drawBall(dc);
         drawHud(dc);
@@ -73,35 +77,142 @@ class MinigolfView extends WatchUi.View {
         dc.setColor(color, Graphics.COLOR_TRANSPARENT);
     }
 
+    // Draws the still picture from the bitmap, painting it first if needed.
+    // The system may throw the bitmap away, so it is checked every frame.
+    private function drawScene(dc) {
+        if (!(Graphics has :createBufferedBitmap)) {
+            drawBackground(dc);
+            return;
+        }
+        var bitmap = _background == null ? null : _background.get();
+        if (bitmap == null || _paintedHole != _game.holeIndex) {
+            if (bitmap == null) {
+                _background = Graphics.createBufferedBitmap(
+                    {:width => dc.getWidth(), :height => dc.getHeight()});
+                bitmap = _background.get();
+            }
+            drawBackground(bitmap.getDc());
+            _paintedHole = _game.holeIndex;
+        }
+        dc.drawBitmap(0, 0, bitmap);
+    }
+
+    private function drawBackground(dc) {
+        var hole = _game.hole;
+        var outline = hole[:outline];
+        drawRough(dc);
+        drawDecor(dc);
+
+        // The edging's shadow on the rough.
+        dc.setPenWidth(14);
+        fill(dc, 0x061205);
+        drawOutline(dc, outline, 6, 8);
+
+        drawGrass(dc, outline);
+        drawSand(dc, hole[:sand]);
+        drawTee(dc, hole[:tee]);
+
+        dc.setPenWidth(16);
+        fill(dc, SHADOW);
+        drawOutline(dc, outline, 3, 4);
+        drawBlocks(dc, hole[:blocks]);
+        drawEdging(dc, outline);
+        drawCup(dc, hole[:cup]);
+    }
+
+    private function drawRough(dc) {
+        fill(dc, ROUGH);
+        dc.fillRectangle(0, 0, 454, 454);
+        var colors = [0x163318, 0x1C3D1C, 0x0C1F0B];
+        for (var i = 0; i < 270; i++) {
+            fill(dc, colors[i % 3]);
+            dc.fillRectangle((i * 197 + i * i * 3) % 454, (i * 89 + i * i * 7) % 454, 3, 4);
+        }
+    }
+
     private function drawDecor(dc) {
         var decor = _game.hole[:decor];
         for (var i = 0; i < decor.size(); i++) {
             var px = decor[i][0];
             var py = decor[i][1];
             if (decor[i][2] == 0) {
-                fill(dc, 0x145A23);
-                dc.fillCircle(px - 9, py + 3, 11);
-                dc.fillCircle(px + 9, py + 4, 10);
-                fill(dc, 0x1E7832);
-                dc.fillCircle(px, py - 4, 13);
-                fill(dc, 0x37A04B);
-                dc.fillCircle(px - 4, py - 8, 4);
+                fill(dc, 0x081807);
+                dc.fillCircle(px + 4, py + 7, 14);
+                fill(dc, 0x1B4A22);
+                dc.fillCircle(px - 8, py + 2, 10);
+                dc.fillCircle(px + 8, py + 3, 9);
+                fill(dc, 0x26632D);
+                dc.fillCircle(px, py - 3, 12);
+                fill(dc, 0x3C8443);
+                for (var k = 0; k < 7; k++) {
+                    dc.fillCircle(px - 8 + (k * 11) % 17, py - 10 + (k * 7) % 13, 2);
+                }
             } else {
-                drawFlower(dc, px, py, 0xF5F5F5);
-                drawFlower(dc, px + 17, py + 9, 0xFF78B4);
-                drawFlower(dc, px - 4, py + 17, 0xF5F5F5);
+                drawFlower(dc, px, py, 0xE8E4D8);
+                drawFlower(dc, px + 14, py + 8, 0xE079A8);
+                drawFlower(dc, px - 3, py + 14, 0xE8E4D8);
             }
         }
     }
 
     private function drawFlower(dc, px, py, petals) {
         fill(dc, petals);
-        dc.fillCircle(px - 4, py, 3);
-        dc.fillCircle(px + 4, py, 3);
-        dc.fillCircle(px, py - 4, 3);
-        dc.fillCircle(px, py + 4, 3);
+        dc.fillCircle(px - 3, py, 2);
+        dc.fillCircle(px + 3, py, 2);
+        dc.fillCircle(px, py - 3, 2);
+        dc.fillCircle(px, py + 3, 2);
         fill(dc, 0xFFC81E);
-        dc.fillCircle(px, py, 3);
+        dc.fillCircle(px, py, 2);
+    }
+
+    // The mown bands, then short blades scattered row by row inside the shape.
+    private function drawGrass(dc, outline) {
+        fill(dc, GRASS);
+        dc.fillPolygon(outline);
+        fill(dc, GRASS_DARK);
+        var bands = makeStripes(outline);
+        for (var i = 0; i < bands.size(); i++) {
+            dc.fillPolygon(bands[i]);
+        }
+
+        var light = 0x3D9C53;
+        var dark = 0x24703A;
+        var n = 0;
+        for (var row = 74; row < 414; row += 8) {
+            var cuts = crossings(outline, row);
+            for (var c = 0; c + 1 < cuts.size(); c += 2) {
+                var from = cuts[c].toNumber() + 4;
+                var to = cuts[c + 1].toNumber() - 4;
+                for (var px = from + (row * 7) % 11; px < to; px += 13) {
+                    n += 1;
+                    fill(dc, n % 2 == 0 ? light : dark);
+                    dc.fillRectangle(px, row + (n * 5) % 6, 2, 3);
+                }
+            }
+        }
+    }
+
+    // Where a horizontal line crosses the outline, from left to right.
+    private function crossings(polygon, row) {
+        var cuts = [];
+        var n = polygon.size();
+        for (var i = 0; i < n; i++) {
+            var a = polygon[i];
+            var b = polygon[(i + 1) % n];
+            if ((a[1] > row) != (b[1] > row)) {
+                var cut = a[0] + (b[0] - a[0]) * (row - a[1]).toFloat() / (b[1] - a[1]);
+                var at = 0;
+                while (at < cuts.size() && cuts[at] < cut) {
+                    at += 1;
+                }
+                cuts.add(cut);
+                for (var j = cuts.size() - 1; j > at; j--) {
+                    cuts[j] = cuts[j - 1];
+                }
+                cuts[at] = cut;
+            }
+        }
+        return cuts;
     }
 
     // Every other mown band of the green, cut to the shape of the course.
@@ -136,30 +247,7 @@ class MinigolfView extends WatchUi.View {
         return out;
     }
 
-    private function drawCourse(dc) {
-        var hole = _game.hole;
-        var outline = hole[:outline];
-
-        fill(dc, GRASS);
-        dc.fillPolygon(outline);
-        if (_stripesFor != _game.holeIndex) {
-            _stripes = makeStripes(outline);
-            _stripesFor = _game.holeIndex;
-        }
-        fill(dc, GRASS_DARK);
-        for (var i = 0; i < _stripes.size(); i++) {
-            dc.fillPolygon(_stripes[i]);
-        }
-
-        drawSand(dc, hole[:sand]);
-        drawWater(dc, hole[:water]);
-        drawTee(dc, hole[:tee]);
-
-        // Shadows first, so the walls stand above the grass.
-        dc.setPenWidth(10);
-        fill(dc, SHADOW);
-        drawOutline(dc, outline, 4, 5);
-        var blocks = hole[:blocks];
+    private function drawBlocks(dc, blocks) {
         for (var i = 0; i < blocks.size(); i++) {
             var p = blocks[i];
             var shadow = [];
@@ -170,87 +258,138 @@ class MinigolfView extends WatchUi.View {
             dc.fillPolygon(shadow);
             fill(dc, WOOD);
             dc.fillPolygon(p);
-            dc.setPenWidth(5);
+            // Grain on the straight planks.
+            if (p[0][1] == p[1][1]) {
+                dc.setPenWidth(1);
+                fill(dc, 0x875726);
+                for (var gy = p[0][1] + 5; gy < p[2][1] - 3; gy += 5) {
+                    dc.drawLine(p[0][0] + 4, gy, p[1][0] - 4, gy);
+                }
+            }
+            dc.setPenWidth(4);
             fill(dc, WOOD_DARK);
             drawOutline(dc, p, 0, 0);
         }
-        drawWall(dc, outline);
-
-        drawCup(dc, hole[:cup]);
-        if (hole[:mill] != null) {
-            drawMill(dc, hole[:mill]);
-        }
     }
 
-    private function drawWall(dc, polygon) {
-        dc.setPenWidth(10);
-        fill(dc, WOOD_DARK);
+    // Stone edging: a dark rim, a pale top and joints between the stones.
+    private function drawEdging(dc, polygon) {
+        var n = polygon.size();
+        fill(dc, STONE_DARK);
+        dc.setPenWidth(12);
         drawOutline(dc, polygon, 0, 0);
-        for (var i = 0; i < polygon.size(); i++) {
-            dc.fillCircle(polygon[i][0], polygon[i][1], 5);
-        }
-        dc.setPenWidth(4);
-        fill(dc, WOOD);
-        drawOutline(dc, polygon, 0, 0);
-        for (var i = 0; i < polygon.size(); i++) {
+        for (var i = 0; i < n; i++) {
             dc.fillCircle(polygon[i][0], polygon[i][1], 6);
+        }
+        fill(dc, STONE);
+        dc.setPenWidth(8);
+        drawOutline(dc, polygon, 0, -1);
+        for (var i = 0; i < n; i++) {
+            dc.fillCircle(polygon[i][0], polygon[i][1] - 1, 5);
+        }
+        fill(dc, STONE_DARK);
+        dc.setPenWidth(2);
+        for (var i = 0; i < n; i++) {
+            var a = polygon[i];
+            var b = polygon[(i + 1) % n];
+            var dx = b[0] - a[0];
+            var dy = b[1] - a[1];
+            var length = Math.sqrt(dx * dx + dy * dy);
+            var nx = -dy / length * 5;
+            var ny = dx / length * 5;
+            for (var d = 22; d < length - 8; d += 24) {
+                var px = a[0] + dx * d / length;
+                var py = a[1] + dy * d / length;
+                dc.drawLine(px + nx, py + ny, px - nx, py - ny);
+            }
         }
     }
 
     private function drawSand(dc, rects) {
         for (var i = 0; i < rects.size(); i++) {
             var r = rects[i];
-            fill(dc, 0xE6D28C);
-            dc.fillRoundedRectangle(r[0], r[1], r[2] - r[0], r[3] - r[1], 12);
-            fill(dc, 0xC3A55F);
-            for (var k = 0; k < 14; k++) {
-                dc.fillCircle(r[0] + 6 + (k * 17) % (r[2] - r[0] - 12),
-                              r[1] + 6 + (k * 29) % (r[3] - r[1] - 12), 2);
+            var w = r[2] - r[0];
+            var h = r[3] - r[1];
+            fill(dc, 0xA89060);
+            dc.fillRoundedRectangle(r[0], r[1], w, h, 12);
+            fill(dc, 0xDCC88C);
+            dc.fillRoundedRectangle(r[0] + 2, r[1] + 3, w - 4, h - 5, 10);
+            for (var k = 0; k < 40; k++) {
+                fill(dc, k % 2 == 0 ? 0xC2AB70 : 0xEEDDA8);
+                dc.fillRectangle(r[0] + 4 + (k * 17 + k * k * 7) % (w - 10),
+                                 r[1] + 4 + (k * 29 + k * k * 3) % (h - 10), 2, 2);
             }
         }
     }
 
     private function drawWater(dc, rects) {
         var drift = (_frame / 3) % 12;
-        dc.setPenWidth(3);
         for (var i = 0; i < rects.size(); i++) {
             var r = rects[i];
-            fill(dc, 0x2878C8);
+            fill(dc, STONE_DARK);
+            dc.fillRectangle(r[0], r[1] - 3, r[2] - r[0], r[3] - r[1] + 6);
+            fill(dc, 0x1F5F96);
             dc.fillRectangle(r[0], r[1], r[2] - r[0], r[3] - r[1]);
-            fill(dc, 0x8CD2FF);
+            fill(dc, 0x2C77B4);
+            dc.fillRectangle(r[0], r[1] + 8, r[2] - r[0], r[3] - r[1] - 8);
+            fill(dc, 0x8CC8EC);
+            dc.setPenWidth(2);
             for (var row = 0; row < 3; row++) {
-                var py = r[1] + 12 + row * 17;
+                var py = r[1] + 14 + row * 16;
                 for (var px = r[0] + 4 + (drift + row * 7) % 12; px < r[2] - 12; px += 26) {
-                    dc.drawLine(px, py, px + 5, py - 3);
-                    dc.drawLine(px + 5, py - 3, px + 10, py);
+                    dc.drawLine(px, py, px + 5, py - 2);
+                    dc.drawLine(px + 5, py - 2, px + 10, py);
                 }
             }
         }
     }
 
     private function drawTee(dc, tee) {
-        fill(dc, 0x14642D);
-        dc.fillRoundedRectangle(tee[0] - 22, tee[1] - 14, 44, 28, 6);
-        fill(dc, Graphics.COLOR_WHITE);
-        dc.fillCircle(tee[0] - 16, tee[1], 3);
-        dc.fillCircle(tee[0] + 16, tee[1], 3);
+        fill(dc, 0x256F38);
+        dc.fillCircle(tee[0], tee[1], 15);
+        fill(dc, 0xE8E4D8);
+        dc.fillCircle(tee[0] - 19, tee[1], 3);
+        dc.fillCircle(tee[0] + 19, tee[1], 3);
     }
 
     private function drawCup(dc, cup) {
         var px = cup[0];
         var py = cup[1];
-        fill(dc, 0xB4DCB4);
+        fill(dc, 0x57A862);
         dc.fillCircle(px, py, _game.CUP_R + 3);
+        fill(dc, 0xD9D9D2);
+        dc.fillCircle(px, py, _game.CUP_R + 1);
+        fill(dc, 0x23231F);
+        dc.fillCircle(px, py, _game.CUP_R - 1);
         fill(dc, Graphics.COLOR_BLACK);
-        dc.fillCircle(px, py, _game.CUP_R);
+        dc.fillCircle(px, py + 2, _game.CUP_R - 3);
+    }
+
+    private function drawMoving(dc) {
+        var hole = _game.hole;
+        drawWater(dc, hole[:water]);
+        if (hole[:water].size() > 0) {
+            // The pond's stone border overlaps the edging, so draw that again.
+            drawEdging(dc, hole[:outline]);
+        }
+        drawFlag(dc, hole[:cup]);
+        if (hole[:mill] != null) {
+            drawMill(dc, hole[:mill]);
+        }
+    }
+
+    private function drawFlag(dc, cup) {
+        var px = cup[0];
+        var py = cup[1];
         dc.setPenWidth(3);
-        fill(dc, Graphics.COLOR_WHITE);
-        dc.drawLine(px, py, px, py - 34);
-        var flap = (_frame / 6) % 2 == 0 ? 0 : 3;
-        fill(dc, 0xE63232);
-        dc.fillPolygon([[px + 1, py - 35], [px + 23, py - 28 + flap], [px + 1, py - 20]]);
-        fill(dc, 0xFFC81E);
-        dc.fillCircle(px, py - 36, 3);
+        fill(dc, SHADOW);
+        dc.drawLine(px + 3, py + 2, px + 26, py + 14);
+        fill(dc, 0xE8E4D8);
+        dc.drawLine(px, py, px, py - 35);
+        var flap = (_frame / 6) % 2 == 0 ? 0 : 2;
+        fill(dc, 0xD8342C);
+        dc.fillPolygon([[px + 1, py - 36], [px + 13, py - 34],
+                        [px + 23, py - 29 + flap], [px + 12, py - 25], [px + 1, py - 22]]);
     }
 
     private function drawMill(dc, mill) {
@@ -263,14 +402,13 @@ class MinigolfView extends WatchUi.View {
         drawBlade(dc, cx, cy, e[0], e[1]);
         drawBlade(dc, cx, cy, e[2], e[3]);
         fill(dc, WOOD_DARK);
-        dc.fillCircle(cx, cy, 12);
-        fill(dc, 0xE63232);
-        dc.fillCircle(cx, cy, 8);
+        dc.fillCircle(cx, cy, 11);
+        fill(dc, 0xD8342C);
+        dc.fillCircle(cx, cy, 7);
         fill(dc, Graphics.COLOR_WHITE);
-        dc.fillCircle(cx - 2, cy - 2, 3);
+        dc.fillCircle(cx - 2, cy - 2, 2);
     }
 
-    // A wooden arm with a striped sail, from the hub to one end.
     private function drawBlade(dc, cx, cy, ex, ey) {
         var dx = ex - cx;
         var dy = ey - cy;
@@ -342,12 +480,28 @@ class MinigolfView extends WatchUi.View {
             }
         }
         if (_game.state != Game.HOLED) {
+            drawGolfBall(dc, _game.x, _game.y, _game.ballSize,
+                _game.state != Game.CUP);
+        }
+    }
+
+    private function drawGolfBall(dc, px, py, r, shadow) {
+        if (shadow) {
             fill(dc, SHADOW);
-            dc.fillCircle(_game.x + 3, _game.y + 4, _game.BALL_R);
-            fill(dc, 0xD7DCE1);
-            dc.fillCircle(_game.x, _game.y, _game.BALL_R);
-            fill(dc, Graphics.COLOR_WHITE);
-            dc.fillCircle(_game.x - 1, _game.y - 2, _game.BALL_R - 2);
+            dc.fillCircle(px + 3, py + 4, r - 1);
+        }
+        fill(dc, 0xB9BFC4);
+        dc.fillCircle(px, py, r);
+        fill(dc, 0xE8ECEF);
+        dc.fillCircle(px - 1, py - 1, r - 1);
+        fill(dc, Graphics.COLOR_WHITE);
+        dc.fillCircle(px - 2, py - 2, r * 0.5);
+        if (r > 5) {
+            fill(dc, 0xC5CBD0);
+            dc.fillCircle(px + 3, py + 1, 1);
+            dc.fillCircle(px, py + 4, 1);
+            dc.fillCircle(px + 4, py - 2, 1);
+            dc.fillCircle(px - 3, py + 2, 1);
         }
     }
 

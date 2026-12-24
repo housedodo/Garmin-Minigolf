@@ -4,11 +4,14 @@ import Toybox.Lang;
 import Toybox.Math;
 
 class Game {
-    enum { AIM, POWER, ROLLING, HOLED, SCORECARD }
+    enum { AIM, POWER, ROLLING, HOLED, SCORECARD, CUP }
 
     const BALL_R = 8.0;
     const CUP_R = 13.0;
-    const CAPTURE_SPEED = 9.0;  // faster than this and the ball jumps the cup
+    const SINK_SPEED = 11.0;    // fastest a dead-centre ball can drop
+    const LIP_SPEED = 4.5;      // this much faster still catches the rim
+    const RIM_TURN = 0.42;      // radians per tick round the rim
+    const SINK_TICKS = 8;
     const MIN_SPEED = 3.0;
     const MAX_SPEED = 24.0;
     const MAX_STROKES = 8;
@@ -32,6 +35,17 @@ class Game {
     var splashX;
     var splashY;
     var cheerTicks = 0;     // confetti after a good hole
+    var ballSize = 8.0;     // drawn radius, shrinks as the ball drops
+
+    // The ball on the rim or falling in.
+    private var _rimAngle;
+    private var _rimRadius;
+    private var _rimTurn;
+    private var _rimLeft = 0.0;
+    private var _rimSpeed;
+    private var _drops = false;
+    private var _sinkLeft = 0;
+    private var _passedCup = false;   // don't catch the same pass twice
 
     private var _powerDir;
     private var _shotX;
@@ -77,6 +91,8 @@ class Game {
         millAngle = 0.0;
         splashTicks = 0;
         cheerTicks = 0;
+        ballSize = BALL_R;
+        _passedCup = false;
         x = hole[:tee][0].toFloat();
         y = hole[:tee][1].toFloat();
         rest();
@@ -124,6 +140,7 @@ class Game {
         vy = speed * Math.sin(aim);
         _shotX = x;
         _shotY = y;
+        _passedCup = false;
         strokes += 1;
         state = ROLLING;
         // Quitting while the ball rolls still counts the shot.
@@ -197,6 +214,8 @@ class Game {
             }
         } else if (state == ROLLING) {
             roll();
+        } else if (state == CUP) {
+            cupTick();
         }
 
         // The blade can knock a resting ball away. That costs no stroke.
@@ -242,17 +261,97 @@ class Game {
         vy *= slowed / speed;
     }
 
+    // Called as the ball rolls. Depending on its speed and how centrally it
+    // arrives, it drops, curls round the rim and drops, lips out, or skips over.
     private function checkCup() {
-        var dx = hole[:cup][0] - x;
-        var dy = hole[:cup][1] - y;
-        if (dx * dx + dy * dy < CUP_R * CUP_R
-                && vx * vx + vy * vy < CAPTURE_SPEED * CAPTURE_SPEED) {
-            x = hole[:cup][0].toFloat();
-            y = hole[:cup][1].toFloat();
-            finishHole();
-            return true;
+        var dx = x - hole[:cup][0];
+        var dy = y - hole[:cup][1];
+        var d2 = dx * dx + dy * dy;
+        if (d2 >= CUP_R * CUP_R) {
+            if (d2 > (CUP_R + 3) * (CUP_R + 3)) {
+                _passedCup = false;
+            }
+            return false;
         }
-        return false;
+        if (_passedCup) {
+            return false;
+        }
+
+        var speed = Math.sqrt(vx * vx + vy * vy);
+        var cross = dx * vy - dy * vx;
+        // How far from the centre of the cup the ball's line passes.
+        var miss = speed > 0.001 ? cross.abs() / speed : 0.0;
+        var limit = SINK_SPEED - miss * 0.5;
+
+        if (speed <= limit) {
+            _drops = true;
+            _rimLeft = miss < 5 ? 0.0 : 1.5 + (miss - 5) * 0.45;
+        } else if (speed <= limit + LIP_SPEED && miss >= 3) {
+            _drops = false;
+            _rimLeft = 1.2 + (limit + LIP_SPEED - speed) * 0.5;
+        } else {
+            // Too fast: it hops across and loses a little pace.
+            _passedCup = true;
+            vx *= 0.9;
+            vy *= 0.9;
+            return false;
+        }
+        _rimSpeed = speed;
+        _rimTurn = cross >= 0 ? RIM_TURN : -RIM_TURN;
+        _rimAngle = Math.atan2(dy, dx);
+        _rimRadius = Math.sqrt(d2);
+        _sinkLeft = SINK_TICKS;
+        state = CUP;
+        return true;
+    }
+
+    private function cupTick() {
+        var cupX = hole[:cup][0];
+        var cupY = hole[:cup][1];
+
+        if (_rimLeft > 0) {
+            _rimLeft -= RIM_TURN;
+            _rimAngle += _rimTurn;
+            if (_drops) {
+                _rimRadius -= (_rimRadius - 7) * 0.2;
+            } else {
+                _rimRadius += (CUP_R - _rimRadius) * 0.5;
+            }
+            x = cupX + Math.cos(_rimAngle) * _rimRadius;
+            y = cupY + Math.sin(_rimAngle) * _rimRadius;
+            if (_rimLeft <= 0 && !_drops) {
+                lipOut(cupX, cupY);
+            }
+            return;
+        }
+
+        x += (cupX - x) * 0.4;
+        y += (cupY - y) * 0.4;
+        ballSize -= 0.6;
+        _sinkLeft -= 1;
+        if (_sinkLeft <= 0) {
+            x = cupX.toFloat();
+            y = cupY.toFloat();
+            ballSize = BALL_R;
+            finishHole();
+        }
+    }
+
+    // Off the rim again, along it and slightly outwards.
+    private function lipOut(cupX, cupY) {
+        var speed = _rimSpeed * 0.4;
+        if (speed > 6.0) {
+            speed = 6.0;
+        } else if (speed < 2.5) {
+            speed = 2.5;
+        }
+        var heading = _rimAngle + (_rimTurn > 0 ? 1.2 : -1.2);
+        x = cupX + Math.cos(_rimAngle) * (CUP_R + 1);
+        y = cupY + Math.sin(_rimAngle) * (CUP_R + 1);
+        vx = speed * Math.cos(heading);
+        vy = speed * Math.sin(heading);
+        _passedCup = true;
+        state = ROLLING;
     }
 
     // Water: one penalty stroke, and play again from where the shot was taken.
