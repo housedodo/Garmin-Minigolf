@@ -28,6 +28,10 @@ class Game {
     var aim;
     var power;
     var millAngle;
+    var splashTicks = 0;    // ripples where the ball went in the water
+    var splashX;
+    var splashY;
+    var cheerTicks = 0;     // confetti after a good hole
 
     private var _powerDir;
     private var _shotX;
@@ -48,6 +52,8 @@ class Game {
         hole = Courses.get(index);
         strokes = 0;
         millAngle = 0.0;
+        splashTicks = 0;
+        cheerTicks = 0;
         x = hole[:tee][0].toFloat();
         y = hole[:tee][1].toFloat();
         rest();
@@ -125,9 +131,16 @@ class Game {
     private function finishHole() {
         scores.add(strokes);
         state = HOLED;
+        cheerTicks = strokes <= hole[:par] ? 40 : 0;
     }
 
     function tick() {
+        if (splashTicks > 0) {
+            splashTicks -= 1;
+        }
+        if (cheerTicks > 0) {
+            cheerTicks -= 1;
+        }
         if (hole[:mill] != null) {
             millAngle += MILL_TURN;
             if (millAngle > 2 * Math.PI) {
@@ -206,6 +219,9 @@ class Game {
 
     // Water: one penalty stroke, and play again from where the shot was taken.
     private function splash() {
+        splashX = x;
+        splashY = y;
+        splashTicks = 16;
         x = _shotX;
         y = _shotY;
         strokes += 1;
